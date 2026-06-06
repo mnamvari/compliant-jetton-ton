@@ -1,0 +1,5 @@
+const int error::not_admin  = 73;
+const int error::unouthorized_burn = 74;
+const int error::discovery_fee_not_matched = 75;
+const int error::wrong_workchain = 333;
+const int error::wrong_op = 0xffff; ;; 65535
