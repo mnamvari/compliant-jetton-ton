@@ -35,6 +35,16 @@ export class JettonWallet implements Contract {
     let res = await provider.get('get_wallet_data', []);
     return res.stack.readBigNumber();
   }
+
+  async getAllowed(provider: ContractProvider) {
+    let state = await provider.getState();
+    if (state.state.type !== 'active') {
+      return false;
+    }
+    let res = await provider.get('get_allowed', []);
+    return res.stack.readBoolean();
+  }
+
   static transferMessage(jetton_amount: bigint, to: Address,
                          responseAddress:Address,
                          customPayload: Cell | null,
