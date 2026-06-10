@@ -12,6 +12,7 @@ export abstract class Op {
   static change_content = 4;
 
   static set_allowed = 0xf7ee5ada;
+  static set_status = 0xB912CB9A;
 
 }
 

@@ -12,3 +12,4 @@ int op::take_wallet_address() asm "0xd1735400 PUSHINT";
 
 ;; Compliance
 const op::set_allowed = "op::set_allowed"c; ;;0xf7ee5ada
+const op::set_status = "op::set_status"c; ;; 0xB912CB9A

@@ -13,7 +13,7 @@ building block of regulated, compliant tokens.
 ## Features
 
 - **Allowlist-gated transfers** — a transfer is rejected unless both parties are allowlisted.
-- **Admin-managed allowlist** — the owner can add or remove addresses.
+- **Admin-managed allowlist** — the admin can add or remove addresses.
 - **Owner-gated administration** — minting and allowlist changes are restricted to the admin.
 - **Standard token operations** — mint, transfer, and balance lookups.
 
@@ -25,13 +25,21 @@ An allowlist is the simplest expression of that idea, implemented cleanly on TON
 
 ## How it works
 
-To keep transfers atomic and self-contained, the token is a **single contract** holding
-balances and the allowlist together. Each transfer checks the allowlist synchronously, in
-the same message, before moving balances — no cross-contract calls in the hot path.
+This is a standard TEP-74 jetton — two contracts, as the spec requires: a **Jetton Master**
+(minter) and one **Jetton Wallet** per holder. The allowlist is enforced *within* this
+existing model — there is no third compliance contract. That is the design point: compliance
+without an extra contract or any cross-contract lookup in the transfer hot path.
 
-- **Storage:** admin address, total supply, balances (address → amount), allowlist (address → flag)
-- **Messages:** `mint` (admin), `set_allowed` (admin), `transfer` (allowlist-guarded)
-- **Getters:** `balance_of`, `is_allowed`, `total_supply`, `admin`
+Each Jetton Wallet caches an `allowed` flag in its own storage, alongside its balance. Every
+wallet is **denied by default** (`allowed = false`); the admin explicitly grants permission via
+`set_allowed` on the master, which forwards a `set_status` message to the target wallet. Each
+wallet then checks only its *own* flag — a local, synchronous read — so transfers stay atomic.
+
+- **Jetton Master storage:** `total_supply`, `admin_address`, `content`, `jetton_wallet_code`
+- **Jetton Wallet storage:** `balance`, `owner_address`, `jetton_master_address`, `allowed`, `jetton_wallet_code`
+- **Admin messages:** `mint`, `set_allowed(owner, bool)`, `change_admin`, `change_content`
+- **Holder messages:** `transfer` (allowlist-guarded both sides), `burn`
+- **Getters:** `get_jetton_data`, `get_wallet_address` (master); `get_wallet_data`, `get_allowed` (wallet)
 
 ```mermaid
 flowchart TD
@@ -44,12 +52,22 @@ flowchart TD
     D -- yes --> E[debit sender, credit recipient]
 ```
 
+
+
+The two allowlist checks happen in two different wallets, in two transactions: the **sender
+wallet** checks its own flag before forwarding the transfer; the **receiver wallet** checks its
+own flag on receipt and throws if denied, with the bounce re-crediting the sender.
+
+**Onboarding a new holder:** admin calls `mint` (deploys the wallet with `allowed = false` and
+credits a balance — mint itself bypasses the allowlist check), then `set_allowed(address, true)`
+so the holder can transfer.
+
 ## Project structure
 
-- `contracts` — FunC source for the smart contract.
-- `wrappers` — TypeScript wrapper (implements `Contract` from `@ton/core`), with [de]serialization and compile config.
-- `tests` — contract tests.
-- `scripts` — deployment scripts.
+- `contracts` — FunC source (`jetton_master.fc`, `jetton_wallet.fc`, and shared helpers).
+- `wrappers` — TypeScript wrappers (`@ton/core` `Contract` implementations) and `JettonConstants.ts` (op/error enums).
+- `tests` — sandbox-based contract tests.
+- `scripts` — Blueprint deployment scripts.
 
 ## Getting started
 
@@ -70,11 +88,13 @@ npx blueprint run
 
 ## Testnet deployment
 
-| | |
-|---|---|
+
+|                  |             |
+| ---------------- | ----------- |
 | Contract address | `[address]` |
-| Network | TON testnet |
-| Explorer | [link] |
+| Network          | TON testnet |
+| Explorer         | [link]      |
+
 
 ## Design & how this would scale
 
@@ -95,18 +115,22 @@ flowchart LR
     C --- M2[Max-holders rule]
     C --- M3[Transfer-limit rule]
 ```
+
+
+
 *Reference architecture — not implemented in this demo.*
 
 Two things shaped the simplified design here:
 
 1. **Scope** — the goal is to demonstrate FunC and compliance design clearly, not to ship a
-   production compliance suite.
+  production compliance suite.
 2. **A TON-specific constraint** — on TON, contracts communicate via *asynchronous* messages;
-   a contract can't synchronously call an external registry mid-transfer the way an EVM
-   contract can. The standard TON jetton (**TEP-74**) uses a master plus per-wallet contracts;
-   enforcing an allowlist on every transfer there would require wallets to consult shared state
-   across messages, breaking transfer atomicity. Collapsing balances and the allowlist into one
-   contract sidesteps that.
+  a contract can't synchronously call an external registry mid-transfer the way an EVM
+   contract can. The standard TON jetton (**TEP-74**) uses a master plus per-wallet contracts.
+   A literal port of ERC-3643's external registry would force every transfer to message that
+   registry and wait for a reply, breaking transfer atomicity. This demo sidesteps that by
+   *caching* the allowed status inside each wallet, so the check is a local, synchronous read —
+   the same caching pattern a production design would use (see ADR 0001).
 
 A production design would keep the modular architecture but adapt to TON's model — for example
 by caching verified status inside each wallet (updated by the registry), or using a two-step

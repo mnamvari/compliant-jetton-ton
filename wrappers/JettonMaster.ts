@@ -94,7 +94,7 @@ export class JettonMaster implements Contract {
       .storeUint(Op.set_allowed, 32)
       .storeUint(query_id, 64)
       .storeAddress(owner)
-      .storeBit(allowed)
+      .storeInt(allowed? -1 : 0, 2)
       .endCell();
   }
 

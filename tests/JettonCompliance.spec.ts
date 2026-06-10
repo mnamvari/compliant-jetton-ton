@@ -4,7 +4,8 @@ import { JettonWallet } from '../wrappers/JettonWallet';
 import { JettonMaster, jettonContentToCell } from '../wrappers/JettonMaster';
 import '@ton/test-utils';
 import { compile } from '@ton/blueprint';
-import { Errors } from '../wrappers/JettonConstants';
+import { Errors, Op } from "../wrappers/JettonConstants";
+import { printDebugLogs } from "./utils";
 
 /*
   Allowlist-compliance tests — feature/allowlist-compliance
@@ -46,6 +47,12 @@ describe('Jetton allowlist compliance', () => {
 
   beforeEach(async () => {
     blockchain = await Blockchain.create();
+    blockchain.verbosity = {
+      ...blockchain.verbosity,
+      vmLogs: 'vm_logs',
+      print: false,
+    };
+
     deployer = await blockchain.treasury('deployer');
     alice = await blockchain.treasury('alice');
     bob = await blockchain.treasury('bob');
@@ -69,6 +76,16 @@ describe('Jetton allowlist compliance', () => {
   };
 
   it('admin can allowlist an address', async () => {
+    const aliceJettonWalletAddress = await jettonMaster.getWalletAddress(alice.address);
+
+    const mintResult = await jettonMaster.sendMint(deployer.getSender(), alice.address, toNano('100'), toNano('0.05'), toNano('1'));
+    expect(mintResult.transactions).toHaveTransaction({
+      from: jettonMaster.address,
+      to: aliceJettonWalletAddress,
+      op: Op.internal_transfer,
+      deploy: true,
+    });
+
     const res = await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, true);
     expect(res.transactions).toHaveTransaction({
       from: deployer.address,
@@ -76,16 +93,27 @@ describe('Jetton allowlist compliance', () => {
       success: true,
     });
 
-    const aliceWallet = await userWallet(alice.address);
-    expect(await aliceWallet.getAllowed()).toBe(true);
+    expect(res.transactions).toHaveTransaction({
+      from: jettonMaster.address,
+      to: aliceJettonWalletAddress,
+      op: Op.set_status,
+      success: true,
+    });
+
+    const aliceJettonWallet = await userWallet(alice.address);
+    expect(await aliceJettonWallet.getAllowed()).toBe(true);
   });
 
   it('admin can revoke an address', async () => {
-    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, true);
-    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, false);
-
+    // mint first so alice's wallet exists; set_allowed does not deploy an absent wallet
+    await jettonMaster.sendMint(deployer.getSender(), alice.address, toNano('100'), toNano('0.05'), toNano('1'));
     const aliceWallet = await userWallet(alice.address);
-    expect(await aliceWallet.getAllowed()).toBe(false);
+
+    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, true);
+    expect(await aliceWallet.getAllowed()).toBe(true); // granted...
+
+    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, false);
+    expect(await aliceWallet.getAllowed()).toBe(false); // ...then revoked
   });
 
   it('non-admin cannot change the allowlist', async () => {
