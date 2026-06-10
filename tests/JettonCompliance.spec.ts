@@ -1,0 +1,166 @@
+import { Blockchain, SandboxContract, TreasuryContract } from '@ton/sandbox';
+import { Cell, toNano, Address, beginCell } from "@ton/core";
+import { JettonWallet } from '../wrappers/JettonWallet';
+import { JettonMaster, jettonContentToCell } from '../wrappers/JettonMaster';
+import '@ton/test-utils';
+import { compile } from '@ton/blueprint';
+import { Errors } from "../wrappers/JettonConstants";
+
+/*
+  Allowlist-compliance tests — feature/allowlist-compliance
+
+  Covers the custom compliance layer on top of the standard jetton:
+    - admin manages a per-wallet `allowed` flag via the master (set_allowed)
+    - a transfer requires BOTH parties to be allowlisted:
+        * sender-side  : sender wallet rejects (throws) if the sender is not allowed
+        * recipient-side: recipient wallet rejects internal_transfer if the recipient
+                          is not allowed; the message bounces and the sender's balance
+                          is restored (standard on_bounce handling)
+
+  Onboarding order matters: set_allowed assumes the target wallet already exists
+  (it does not deploy absent wallets), and mint bypasses the allowlist check —
+  so the flow is mint first, then set_allowed. See CONTEXT.md and docs/adr/0001.
+*/
+
+describe('Jetton allowlist compliance', () => {
+  let jwallet_code: Cell;
+  let master_code: Cell;
+  let blockchain: Blockchain;
+  let deployer: SandboxContract<TreasuryContract>; // admin
+  let alice: SandboxContract<TreasuryContract>;
+  let bob: SandboxContract<TreasuryContract>;
+  let jettonMaster: SandboxContract<JettonMaster>;
+  let userWallet: (addr: Address) => Promise<SandboxContract<JettonWallet>>;
+  let defaultContent: Cell;
+
+  beforeAll(async () => {
+    jwallet_code = await compile('JettonWallet');
+    master_code = await compile('JettonMaster');
+    defaultContent = jettonContentToCell({ type: 1, uri: 'https://testjetton.org/content.json' });
+  });
+
+  beforeEach(async () => {
+    blockchain = await Blockchain.create();
+    blockchain.verbosity = {
+      ...blockchain.verbosity,
+      vmLogs: 'vm_logs',
+      print: false,
+    };
+
+    deployer = await blockchain.treasury('deployer');
+    alice = await blockchain.treasury('alice');
+    bob = await blockchain.treasury('bob');
+
+    jettonMaster = blockchain.openContract(
+      JettonMaster.createFromConfig(
+        { admin: deployer.address, content: defaultContent, wallet_code: jwallet_code },
+        master_code,
+      ),
+    );
+    await jettonMaster.sendDeploy(deployer.getSender(), toNano('100'));
+
+    userWallet = async (addr: Address) =>
+      blockchain.openContract(JettonWallet.createFromAddress(await jettonMaster.getWalletAddress(addr)));
+  });
+
+  // helper: allowlist an address, then mint a starting balance to it
+  const allowAndMint = async (to: Address, amount: bigint) => {
+    await jettonMaster.sendMint(deployer.getSender(), to, amount, toNano('0.05'), toNano('1'));
+    await jettonMaster.sendSetAllowed(deployer.getSender(), to, true);
+  };
+
+  it('admin can allowlist an address', async () => {
+    await allowAndMint(alice.address, toNano('100'));
+    const aliceJettonWallet = await userWallet(alice.address);
+    expect(await aliceJettonWallet.getAllowed()).toBe(true);
+  });
+
+  it('admin can revoke an address', async () => {
+    await allowAndMint(alice.address, toNano('100'));
+    const aliceWallet = await userWallet(alice.address);
+    expect(await aliceWallet.getAllowed()).toBe(true); // granted...
+
+    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, false);
+    expect(await aliceWallet.getAllowed()).toBe(false); // ...then revoked
+  });
+
+  it('non-admin cannot change the allowlist', async () => {
+    const res = await jettonMaster.sendSetAllowed(alice.getSender(), bob.address, true);
+    expect(res.transactions).toHaveTransaction({
+      from: alice.address,
+      on: jettonMaster.address,
+      aborted: true,
+      exitCode: Errors.not_admin,
+    });
+  });
+
+  it('transfer succeeds when both sender and recipient are allowlisted', async () => {
+    await allowAndMint(alice.address, toNano('100'));
+    await allowAndMint(bob.address, 0n);
+
+    const aliceWallet = await userWallet(alice.address);
+    const bobWallet = await userWallet(bob.address);
+    const amount = toNano('10');
+
+    const res = await aliceWallet.sendTransfer(
+      alice.getSender(), toNano('0.1'), amount, bob.address, alice.address, beginCell().endCell(), toNano('0.05'), beginCell().endCell(),
+    );
+    expect(res.transactions).toHaveTransaction({
+      from: aliceWallet.address,
+      on: bobWallet.address,
+      success: true,
+    });
+
+    expect(await aliceWallet.getJettonBalance()).toEqual(toNano('90'));
+    expect(await bobWallet.getJettonBalance()).toEqual(amount);
+  });
+
+  it('transfer is rejected when the sender is not allowlisted', async () => {
+    await allowAndMint(alice.address, toNano('100'));
+    await jettonMaster.sendSetAllowed(deployer.getSender(), bob.address, true);
+    // revoke the sender after minting
+    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, false);
+
+    const aliceWallet = await userWallet(alice.address);
+    const res = await aliceWallet.sendTransfer(
+      alice.getSender(), toNano('0.1'), toNano('10'), bob.address, alice.address, beginCell().endCell(), toNano('0.05'), beginCell().endCell(),
+    );
+
+    expect(res.transactions).toHaveTransaction({
+      from: alice.address,
+      on: aliceWallet.address,
+      aborted: true,
+      exitCode: Errors.not_allowed,
+    });
+    expect(await aliceWallet.getJettonBalance()).toEqual(toNano('100')); // unchanged
+  });
+
+  it('transfer is bounced when the recipient is not allowlisted', async () => {
+    await allowAndMint(alice.address, toNano('100'));
+    // bob is intentionally NOT allowlisted
+
+    const aliceWallet = await userWallet(alice.address);
+    const bobWallet = await userWallet(bob.address);
+
+    const res = await aliceWallet.sendTransfer(
+      alice.getSender(), toNano('0.15'), toNano('10'), bob.address, alice.address, beginCell().endCell(), toNano('0.05'), beginCell().endCell(),
+    );
+
+    // recipient wallet rejects the internal_transfer ...
+    expect(res.transactions).toHaveTransaction({
+      on: bobWallet.address,
+      aborted: true,
+      exitCode: Errors.not_allowed,
+    });
+    // ... and it bounces back to the sender wallet
+    expect(res.transactions).toHaveTransaction({
+      from: bobWallet.address,
+      on: aliceWallet.address,
+      inMessageBounced: true,
+    });
+
+    // balances restored: alice keeps her tokens, bob has none
+    expect(await aliceWallet.getJettonBalance()).toEqual(toNano('100'));
+    expect(await bobWallet.getJettonBalance()).toEqual(0n);
+  });
+});

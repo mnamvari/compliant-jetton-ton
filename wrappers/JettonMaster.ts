@@ -89,6 +89,23 @@ export class JettonMaster implements Contract {
     });
   }
 
+  static setAllowedMessage(owner: Address, allowed: boolean, query_id: number | bigint = 0) {
+    return beginCell()
+      .storeUint(Op.set_allowed, 32)
+      .storeUint(query_id, 64)
+      .storeAddress(owner)
+      .storeInt(allowed? -1 : 0, 2)
+      .endCell();
+  }
+
+  async sendSetAllowed(provider: ContractProvider, via: Sender, owner: Address, allowed: boolean, value: bigint = toNano('0.1')) {
+    await provider.internal(via, {
+      sendMode: SendMode.PAY_GAS_SEPARATELY,
+      body: JettonMaster.setAllowedMessage(owner, allowed),
+      value,
+    });
+  }
+
   /* provide_wallet_address#2c76b973 query_id:uint64 owner_address:MsgAddress include_address:Bool = InternalMsgBody;
   */
   static discoveryMessage(owner: Address, include_address: boolean) {

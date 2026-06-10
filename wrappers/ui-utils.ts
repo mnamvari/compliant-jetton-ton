@@ -1,6 +1,6 @@
 import { sleep, NetworkProvider, UIProvider} from '@ton/blueprint';
 import { Address, beginCell, Builder, Cell, Dictionary, DictionaryValue, Slice } from "@ton/core";
-import { TonClient4 } from '@ton/ton';
+import { TonClient, TonClient4 } from "@ton/ton";
 import { sha256 } from 'ton-crypto';
 
 export const defaultJettonKeys = ["uri", "name", "description", "image", "image_data", "symbol", "decimals", "amount_style"];
@@ -203,11 +203,18 @@ export const getAccountLastTx = async (provider: NetworkProvider, address: Addre
       throw new Error("Contract is not active or has no transactions");
     }
     return res.account.last.lt;
-  } else { // It's a TonClient
+  }
+  else
+  if (api instanceof TonClient)
+    { // It's a TonClient
     const state = await api.getContractState(address);
     if (state.lastTransaction === null) {
       throw new Error("Contract is not active or has no transactions");
     }
     return state.lastTransaction.lt;
   }
+  else
+    {
+      throw new Error("API not supported yet");
+    }
 }

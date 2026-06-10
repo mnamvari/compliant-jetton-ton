@@ -9,3 +9,7 @@ int op::burn_notification() asm "0x7bdd97de PUSHINT";
 int op::mint() asm "21 PUSHINT";
 int op::provide_wallet_address() asm "0x2c76b973 PUSHINT";
 int op::take_wallet_address() asm "0xd1735400 PUSHINT";
+
+;; Compliance
+const op::set_allowed = "op::set_allowed"c; ;;0xf7ee5ada
+const op::set_status = "op::set_status"c; ;; 0xB912CB9A

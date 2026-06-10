@@ -1,5 +1,6 @@
 
 import { Address, toNano, Cell} from "@ton/core";
+import { BlockchainTransaction } from "@ton/sandbox";
 
 export const randomAddress = (wc: number = 0) => {
   const buf = Buffer.alloc(32);
@@ -144,3 +145,6 @@ export const testJettonNotification = (body: Cell, match: Partial<JettonTransfer
   const res = parseTransferNotification(body);
   return testPartial(res, match);
 }
+
+export const printDebugLogs = (txs: BlockchainTransaction[]) =>
+  txs.forEach((tx) => tx.debugLogs.length && console.log(tx.debugLogs));

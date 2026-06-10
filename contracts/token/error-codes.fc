@@ -1,5 +1,11 @@
 const int error::not_admin  = 73;
 const int error::unauthorized_burn = 74;
 const int error::discovery_fee_not_matched = 75;
+const int error::not_allowed = 76;
 const int error::wrong_workchain = 333;
+const int error::not_owner  = 705;
+const int error::balance_error  = 706;
+const int error::not_valid_wallet = 707;
+const int error::malformed_forward_payload = 708;
+const int error::not_enough_ton = 709;
 const int error::wrong_op = 0xffff; ;; 65535
