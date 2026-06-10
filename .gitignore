@@ -20,3 +20,4 @@ Session.vim
 # Claude Code agent skills (personal tooling, not project code)
 .agents/
 skills-lock.json
+CLAUDE.md

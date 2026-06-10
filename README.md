@@ -6,7 +6,7 @@ building block of regulated, compliant tokens.
 
 > A focused, from-scratch demonstration of FunC development and on-chain compliance design.
 
-**Live on TON testnet:** `[contract address goes here]` · [view on explorer]( [link to exploer] )
+**Live on TON testnet:** `kQA2mGiW7rsVQOLGB8xACG_ig6IZE8HDZa3r_91JoXXDDA_3` · [view on explorer](https://testnet.tonscan.org/jetton/kQA2mGiW7rsVQOLGB8xACG_ig6IZE8HDZa3r_91JoXXDDA_3)
 
 ---
 
@@ -67,7 +67,7 @@ so the holder can transfer.
 - `contracts` — FunC source (`jetton_master.fc`, `jetton_wallet.fc`, and shared helpers).
 - `wrappers` — TypeScript wrappers (`@ton/core` `Contract` implementations) and `JettonConstants.ts` (op/error enums).
 - `tests` — sandbox-based contract tests.
-- `scripts` — Blueprint deployment scripts.
+- `scripts` — Blueprint scripts: deployment (`deployJettonMaster`) and an interactive admin controller (`jettonMasterController`) for mint / allowlist / admin operations.
 
 ## Getting started
 
@@ -89,11 +89,11 @@ npx blueprint run
 ## Testnet deployment
 
 
-|                  |             |
-| ---------------- | ----------- |
-| Contract address | `[address]` |
-| Network          | TON testnet |
-| Explorer         | [link]      |
+|                  |                                                                                                     |
+| ---------------- |-----------------------------------------------------------------------------------------------------|
+| Contract address | `kQA2mGiW7rsVQOLGB8xACG_ig6IZE8HDZa3r_91JoXXDDA_3`                                                                                         |
+| Network          | TON testnet                                                                                         |
+| Explorer         | [link](https://testnet.tonscan.org/jetton/kQA2mGiW7rsVQOLGB8xACG_ig6IZE8HDZa3r_91JoXXDDA_3#holders) |
 
 
 ## Design & how this would scale
@@ -139,7 +139,7 @@ settlement pattern for transfers that need an external check.
 ## Notes & limitations
 
 A focused demonstration, not an audited production contract. It implements a single compliance
-primitive in a simplified single-contract token model, and exists to showcase FunC and on-chain
+primitive within the standard two-contract jetton model, and exists to showcase FunC and on-chain
 compliance design.
 
 ## Author

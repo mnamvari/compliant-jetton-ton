@@ -17,14 +17,9 @@ import { Errors } from "../wrappers/JettonConstants";
                           is not allowed; the message bounces and the sender's balance
                           is restored (standard on_bounce handling)
 
-  ASSUMPTIONS — align these with your actual implementation on this branch:
-    - JettonMaster.sendSetAllowed(via, owner, allowed)   // admin op; deploys the
-                                                          // target wallet (with state-init)
-                                                          // if it does not exist yet
-    - JettonWallet.getAllowed(): Promise<boolean>         // getter for the flag
-    - Errors.not_allowed                                  // exit code for a blocked transfer
-    - mint requires the recipient to be allowlisted       // realistic for a regulated token
-    - sendTransfer signature matches your wrapper (adjust the args below)
+  Onboarding order matters: set_allowed assumes the target wallet already exists
+  (it does not deploy absent wallets), and mint bypasses the allowlist check —
+  so the flow is mint first, then set_allowed. See CONTEXT.md and docs/adr/0001.
 */
 
 describe('Jetton allowlist compliance', () => {
