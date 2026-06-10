@@ -101,6 +101,18 @@ describe('JettonWallet', () => {
     expect(await jettonMaster.getTotalSupply()).toEqual(initialTotalSupply + otherJettonBalance);
   });
 
+  // allowlist the test accounts once minted (deny-by-default: mint first, then set_allowed);
+  // the transfer/bounce tests below rely on this running before them
+  it('admin allowlists the test accounts', async () => {
+    await jettonMaster.sendSetAllowed(deployer.getSender(), deployer.address, true);
+    await jettonMaster.sendSetAllowed(deployer.getSender(), notDeployer.address, true);
+
+    const deployerJettonWallet = await userWallet(deployer.address);
+    const notDeployerJettonWallet = await userWallet(notDeployer.address);
+    expect(await deployerJettonWallet.getAllowed()).toBe(true);
+    expect(await notDeployerJettonWallet.getAllowed()).toBe(true);
+  });
+
   // implementation detail
   it('not a Master admin should not be able to mint jettons', async () => {
     let initialTotalSupply = await jettonMaster.getTotalSupply();

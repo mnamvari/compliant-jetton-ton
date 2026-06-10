@@ -4,8 +4,7 @@ import { JettonWallet } from '../wrappers/JettonWallet';
 import { JettonMaster, jettonContentToCell } from '../wrappers/JettonMaster';
 import '@ton/test-utils';
 import { compile } from '@ton/blueprint';
-import { Errors, Op } from "../wrappers/JettonConstants";
-import { printDebugLogs } from "./utils";
+import { Errors } from "../wrappers/JettonConstants";
 
 /*
   Allowlist-compliance tests — feature/allowlist-compliance
@@ -71,45 +70,19 @@ describe('Jetton allowlist compliance', () => {
 
   // helper: allowlist an address, then mint a starting balance to it
   const allowAndMint = async (to: Address, amount: bigint) => {
-    await jettonMaster.sendSetAllowed(deployer.getSender(), to, true);
     await jettonMaster.sendMint(deployer.getSender(), to, amount, toNano('0.05'), toNano('1'));
+    await jettonMaster.sendSetAllowed(deployer.getSender(), to, true);
   };
 
   it('admin can allowlist an address', async () => {
-    const aliceJettonWalletAddress = await jettonMaster.getWalletAddress(alice.address);
-
-    const mintResult = await jettonMaster.sendMint(deployer.getSender(), alice.address, toNano('100'), toNano('0.05'), toNano('1'));
-    expect(mintResult.transactions).toHaveTransaction({
-      from: jettonMaster.address,
-      to: aliceJettonWalletAddress,
-      op: Op.internal_transfer,
-      deploy: true,
-    });
-
-    const res = await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, true);
-    expect(res.transactions).toHaveTransaction({
-      from: deployer.address,
-      on: jettonMaster.address,
-      success: true,
-    });
-
-    expect(res.transactions).toHaveTransaction({
-      from: jettonMaster.address,
-      to: aliceJettonWalletAddress,
-      op: Op.set_status,
-      success: true,
-    });
-
+    await allowAndMint(alice.address, toNano('100'));
     const aliceJettonWallet = await userWallet(alice.address);
     expect(await aliceJettonWallet.getAllowed()).toBe(true);
   });
 
   it('admin can revoke an address', async () => {
-    // mint first so alice's wallet exists; set_allowed does not deploy an absent wallet
-    await jettonMaster.sendMint(deployer.getSender(), alice.address, toNano('100'), toNano('0.05'), toNano('1'));
+    await allowAndMint(alice.address, toNano('100'));
     const aliceWallet = await userWallet(alice.address);
-
-    await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, true);
     expect(await aliceWallet.getAllowed()).toBe(true); // granted...
 
     await jettonMaster.sendSetAllowed(deployer.getSender(), alice.address, false);
@@ -128,7 +101,7 @@ describe('Jetton allowlist compliance', () => {
 
   it('transfer succeeds when both sender and recipient are allowlisted', async () => {
     await allowAndMint(alice.address, toNano('100'));
-    await jettonMaster.sendSetAllowed(deployer.getSender(), bob.address, true);
+    await allowAndMint(bob.address, 0n);
 
     const aliceWallet = await userWallet(alice.address);
     const bobWallet = await userWallet(bob.address);

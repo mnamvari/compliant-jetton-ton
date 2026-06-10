@@ -130,7 +130,7 @@ Two things shaped the simplified design here:
    A literal port of ERC-3643's external registry would force every transfer to message that
    registry and wait for a reply, breaking transfer atomicity. This demo sidesteps that by
    *caching* the allowed status inside each wallet, so the check is a local, synchronous read —
-   the same caching pattern a production design would use (see ADR 0001).
+   the same caching pattern a production design would use.
 
 A production design would keep the modular architecture but adapt to TON's model — for example
 by caching verified status inside each wallet (updated by the registry), or using a two-step
